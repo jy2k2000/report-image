@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>업무보고 이미지 생성기</title>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #0f172a;
+      --ink-muted: #64748b;
+      --line: #e2e8f0;
+      --primary: #1e293b;
+      --primary-ink: #ffffff;
+      --accent: #2563eb;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f17;
+        --surface: #141a24;
+        --surface-alt: #1b2330;
+        --ink: #f1f5f9;
+        --ink-muted: #94a3b8;
+        --line: #273244;
+        --primary: #3b82f6;
+        --primary-ink: #ffffff;
+        --accent: #60a5fa;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .sub-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink-muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 190px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface-alt);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .theme-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    button {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 8px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-ink);
+      width: 100%;
+      font-size: 14px;
+    }
+
+    .theme-btn {
+      background: var(--surface-alt);
+    }
+
+    .theme-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-ink);
+    }
+
+    .preview-box {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .preview-box img {
+      width: 100%;
+      display: block;
+      height: auto;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 90;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>📊 업무보고 이미지 생성기</h1>
+      <span class="sub-pill">2종 양식 자동 인식</span>
+    </header>
+
+    <section class="card">
+      <div class="card-title">
+        <span>1. 보고 텍스트 붙여넣기</span>
+        <span id="parseBadge" style="color: var(--accent);">지점 보고 양식</span>
+      </div>
+      <textarea id="rawInput" spellcheck="false" placeholder="여기에 일일 업무보고 텍스트를 붙여넣으세요."></textarea>
+      <div class="btn-row-3">
+        <button type="button" id="clearBtn">전체 지우기</button>
+        <button type="button" id="sampleGawonBtn">지점 예시</button>
+        <button type="button" id="sampleYuheeBtn">마감 예시</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>2. 리포트 이미지 미리보기</span>
+      </div>
+      <div class="theme-row">
+        <button type="button" class="theme-btn active" data-theme="navy">클래식 네이비</button>
+        <button type="button" class="theme-btn" data-theme="magenta">U+ 핑크퍼플</button>
+        <button type="button" class="theme-btn" data-theme="clean">화이트 심플</button>
+      </div>
+      <div class="preview-box">
+        <img id="previewImg" alt="업무보고 리포트 미리보기" />
+      </div>
+      <div style="margin-top: 10px;">
+        <button type="button" class="btn-primary" id="downloadBtn">📥 리포트 이미지 저장 / 공유</button>
+      </div>
+    </section>
+  </div>
+
+  <canvas id="reportCanvas" style="display: none;"></canvas>
+  <div class="toast" id="toast">저장되었어요!</div>
+
+  <script>
+    (function () {
+      const LS_TEXT_KEY = "public_report_last_text_v1";
+      const LS_THEME_KEY = "public_report_theme_v1";
+
+      const SAMPLE_GAWON = `12월 09일 OO점
+
+■당일 실적
+<모바일>
+신규/MNP/기변/총량
+0 / 0 / 1 / 1
+
+<인터넷>
+청약/개통 
+0 / 0
+
+■누적 실적
+<모바일>
+신규/MNP/기변/총량/마감
+1 / 0 / 13 / 14 / 48
+<인터넷>
+청약 / 개통
+0 / 1
+<제휴상품>
+티비프리 0
+대명 0
+VAS 4
+폰패스 5
+안심패스 0
+
+■타사가망고객
+직원명/ 당일 / 누적
+홍길동 / 1 / 5
+김철수 / 0 / 2
+이영희 / 0 / 0
+
+■맞춤제안매출
+직원명 / 당일 / 누적
+홍길동 / 1,818 / 10,909
+김철수 / 0 / 34,091
+이영희 / 0 / 0`;
+
+      const SAMPLE_YUHEE = `< OO 마감보고>
+12월 09일
+
+■ 당일실적
+신규/MNP/기변/총량 (세컨)
+0 / 0 / 2 / 2 (0)
+인터넷 청약: 0
+인터넷 개통: 0
+티비프리: 0
+대명: 0
+VAS: 0
+폰패스: 0
+안심패스: 0
+
+■ 누적실적
+신규/MNP/기변/총량 (세컨)
+2 / 0 / 25 / 27 (4)
+인터넷 청약: 0
+인터넷 개통: 2
+티비프리: 0
+대명: 0
+VAS: 11
+폰패스: 9
+안심패스:0
+
+■ 마감예상
+신규/MNP/기변/총량 (세컨)
+7 / 0 / 86 / 93 (14)
+인터넷 청약: 0
+인터넷 개통: 7
+티비프리: 0
+대명: 0
+VAS: 38
+폰패스: 31`;
+
+      const THEMES = {
+        navy: {
+          headerBg: "#1e293b",
+          headerText: "#ffffff",
+          headerSub: "#94a3b8",
+          accent: "#2563eb",
+          accentSoft: "#eff6ff",
+          pageBg: "#f1f5f9",
+          cardBg: "#ffffff",
+          border: "#e2e8f0",
+          ink: "#0f172a",
+          muted: "#64748b",
+          rowAlt: "#f8fafc"
+        },
+        magenta: {
+          headerBg: "#4a1242",
+          headerText: "#ffffff",
+          headerSub: "#f5d0fe",
+          accent: "#db2777",
+          accentSoft: "#fdf2f8",
+          pageBg: "#faf5ff",
+          cardBg: "#ffffff",
+          border: "#f3e8ff",
+          ink: "#1f1224",
+          muted: "#6b5a70",
+          rowAlt: "#fdf8ff"
+        },
+        clean: {
+          headerBg: "#ffffff",
+          headerText: "#111827",
+          headerSub: "#6b7280",
+          accent: "#0f766e",
+          accentSoft: "#f0fdfa",
+          pageBg: "#f9fafb",
+          cardBg: "#ffffff",
+          border: "#e5e7eb",
+          ink: "#111827",
+          muted: "#6b7280",
+          rowAlt: "#f9fafb"
+        }
+      };
+
+      let currentTheme = localStorage.getItem(LS_THEME_KEY) || "navy";
+      if (!THEMES[currentTheme]) currentTheme = "navy";
+
+      function showToast(msg) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        setTimeout(() => t.classList.remove("show"), 1800);
+      }
+
+      function parseNums(line) {
+        return line.split("/").map((s) => s.trim()).filter(Boolean);
+      }
+
+      function detectFormat(text) {
+        if (/마감예상|세컨|\<\s*[^\>]*마감보고\s*\>/.test(text) || /:\s*\d+/.test(text)) {
+          return "yuhee";
+        }
+        return "gawon";
+      }
+
+      function parseGawon(text) {
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const data = {
+          format: "gawon",
+          title: lines[0] || "일일 업무보고",
+          dateStr: "",
+          branch: "",
+          todayMobile: ["0", "0", "0", "0"],
+          todayInternet: ["0", "0"],
+          cumMobile: ["0", "0", "0", "0", "0"],
+          cumInternet: ["0", "0"],
+          partners: [],
+          competitors: [],
+          sales: []
+        };
+
+        const titleMatch = data.title.match(/^(\d{1,2}월\s*\d{1,2}일)\s*(.*)$/);
+        if (titleMatch) {
+          data.dateStr = titleMatch[1];
+          data.branch = titleMatch[2] || "지점";
+        } else {
+          data.branch = data.title;
+        }
+
+        let section = "";
+        let sub = "";
+        let expectValues = "";
+
+        for (let i = 1; i < lines.length; i++) {
+          const l = lines[i];
+          if (l.startsWith("■")) {
+            section = l.replace("■", "").trim();
+            sub = "";
+            expectValues = "";
+            continue;
+          }
+          if (l.startsWith("<") && l.endsWith(">")) {
+            sub = l.slice(1, -1).trim();
+            expectValues = "";
+            continue;
+          }
+
+          if (section.includes("당일")) {
+            if (sub.includes("모바일")) {
+              if (l.includes("신규") || l.includes("총량")) { expectValues = "tm"; continue; }
+              if (expectValues === "tm" || l.includes("/")) {
+                data.todayMobile = parseNums(l);
+                expectValues = "";
+              }
+            } else if (sub.includes("인터넷")) {
+              if (l.includes("청약")) { expectValues = "ti"; continue; }
+              if (expectValues === "ti" || l.includes("/")) {
+                data.todayInternet = parseNums(l);
+                expectValues = "";
+              }
+            }
+          } else if (section.includes("누적")) {
+            if (sub.includes("모바일")) {
+              if (l.includes("신규") || l.includes("마감")) { expectValues = "cm"; continue; }
+              if (expectValues === "cm" || l.includes("/")) {
+                data.cumMobile = parseNums(l);
+                expectValues = "";
+              }
+            } else if (sub.includes("인터넷")) {
+              if (l.includes("청약")) { expectValues = "ci"; continue; }
+              if (expectValues === "ci" || l.includes("/")) {
+                data.cumInternet = parseNums(l);
+                expectValues = "";
+              }
+            } else if (sub.includes("제휴")) {
+              const pm = l.match(/^(.+?)\s+(\d[\d,]*)$/);
+              if (pm) data.partners.push({ name: pm[1].trim(), val: pm[2].trim() });
+            }
+          } else if (section.includes("타사") || section.includes("가망")) {
+            if (l.includes("직원명")) continue;
+            const parts = parseNums(l);
+            if (parts.length >= 3) data.competitors.push({ name: parts[0], today: parts[1], cum: parts[2] });
+          } else if (section.includes("맞춤") || section.includes("매출")) {
+            if (l.includes("직원명")) continue;
+            const parts = parseNums(l);
+            if (parts.length >= 3) data.sales.push({ name: parts[0], today: parts[1], cum: parts[2] });
+          }
+        }
+        return data;
+      }
+
+      function parseYuhee(text) {
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const data = {
+          format: "yuhee",
+          title: "마감보고",
+          dateStr: "",
+          sections: []
+        };
+
+        let cur = null;
+
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          if (i === 0 && l.startsWith("<") && l.endsWith(">")) {
+            data.title = l.slice(1, -1).trim();
+            continue;
+          }
+          if (!cur && /^\d{1,2}월\s*\d{1,2}일/.test(l)) {
+            data.dateStr = l;
+            continue;
+          }
+          if (l.startsWith("■")) {
+            cur = {
+              name: l.replace("■", "").trim(),
+              mobile: ["0", "0", "0", "0", "0"],
+              internet: { sub: "0", open: "0" },
+              partners: []
+            };
+            data.sections.push(cur);
+            continue;
+          }
+          if (!cur) continue;
+
+          if (l.includes("신규") && l.includes("총량")) continue;
+
+          const mobMatch = l.match(/^(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*\/\s*(\d[\d,]*)(?:\s*\(\s*(\d[\d,]*)\s*\))?/);
+          if (mobMatch) {
+            cur.mobile = [
+              mobMatch[1],
+              mobMatch[2],
+              mobMatch[3],
+              mobMatch[4],
+              mobMatch[5] !== undefined ? mobMatch[5] : "0"
+            ];
+            continue;
+          }
+
+          const kv = l.match(/^(.+?)\s*:\s*(.+)$/);
+          if (kv) {
+            const k = kv[1].trim();
+            const v = kv[2].trim();
+            if (k.includes("청약")) cur.internet.sub = v;
+            else if (k.includes("개통")) cur.internet.open = v;
+            else cur.partners.push({ name: k, val: v });
+          }
+        }
+
+        return data;
+      }
+
+      function drawRoundBox(ctx, x, y, w, h, r, fill, stroke) {
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+      }
+
+      function renderGawonCanvas(data) {
+        const T = THEMES[currentTheme];
+        const W = 1080;
+        const PAD = 44;
+        const innerW = W - PAD * 2;
+
+        const compRows = Math.max(1, data.competitors.length);
+        const salesRows = Math.max(1, data.sales.length);
+        const partnerCols = Math.max(1, data.partners.length);
+        const partnerH = data.partners.length > 0 ? 136 : 0;
+
+        const H = 220 + 230 + 288 + partnerH + (115 + compRows * 56) + (135 + salesRows * 56) + 80;
+
+        const canvas = document.getElementById("reportCanvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = T.pageBg;
+        ctx.fillRect(0, 0, W, H);
+
+        drawRoundBox(ctx, PAD, 36, innerW, 148, 24, T.headerBg, currentTheme === "clean" ? T.border : null);
+        ctx.fillStyle = T.headerSub;
+        ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("DAILY SALES REPORT", PAD + 36, 86);
+
+        ctx.fillStyle = T.headerText;
+        ctx.font = "800 44px -apple-system, BlinkMacSystemFont, sans-serif";
+        const heading = data.dateStr ? `${data.dateStr} · ${data.branch}` : data.title;
+        ctx.fillText(heading, PAD + 36, 144);
+
+        let y = 212;
+
+        drawRoundBox(ctx, PAD, y, innerW, 206, 22, T.cardBg, T.border);
+        ctx.fillStyle = T.ink;
+        ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("당일 실적", PAD + 30, y + 48);
+
+        const boxY = y + 72;
+        const mobW = Math.round(innerW * 0.62);
+        const intW = innerW - mobW - 76;
+
+        drawRoundBox(ctx, PAD + 28, boxY, mobW, 110, 16, T.rowAlt, T.border);
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("모바일", PAD + 48, boxY + 34);
+
+        const mLabels = ["신규", "MNP", "기변", "총량"];
+        const mColW = (mobW - 32) / 4;
+        mLabels.forEach((lb, idx) => {
+          const cx = PAD + 44 + idx * mColW + mColW / 2;
+          ctx.textAlign = "center";
+          ctx.fillStyle = T.muted;
+          ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(lb, cx, boxY + 62);
+          ctx.fillStyle = idx === 3 ? T.accent : T.ink;
+          ctx.font = "800 30px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(data.todayMobile[idx] || "0", cx, boxY + 96);
+        });
+
+        const intX = PAD + 28 + mobW + 20;
+        drawRoundBox(ctx, intX, boxY, intW, 110, 16, T.rowAlt, T.border);
+        ctx.textAlign = "left";
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("인터넷", intX + 20, boxY + 34);
+
+        const iLabels = ["청약", "개통"];
+        const iColW = (intW - 24) / 2;
+        iLabels.forEach((lb, idx) => {
+          const cx = intX + 12 + idx * iColW + iColW / 2;
+          ctx.textAlign = "center";
+          ctx.fillStyle = T.muted;
+          ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(lb, cx, boxY + 62);
+          ctx.fillStyle = T.ink;
+          ctx.font = "800 30px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(data.todayInternet[idx] || "0", cx, boxY + 96);
+        });
+        ctx.textAlign = "left";
+
+        y += 230;
+
+        const cumCardH = 264 + (data.partners.length > 0 ? 128 : 0);
+        drawRoundBox(ctx, PAD, y, innerW, cumCardH, 22, T.cardBg, T.border);
+        ctx.fillStyle = T.ink;
+        ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("누적 실적", PAD + 30, y + 48);
+
+        const cBoxY = y + 74;
+        drawRoundBox(ctx, PAD + 28, cBoxY, mobW, 114, 16, T.rowAlt, T.border);
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("모바일 누적", PAD + 48, cBoxY + 34);
+
+        const cmLabels = ["신규", "MNP", "기변", "총량", "마감"];
+        const cmColW = (mobW - 32) / 5;
+        cmLabels.forEach((lb, idx) => {
+          const cx = PAD + 44 + idx * cmColW + cmColW / 2;
+          ctx.textAlign = "center";
+          ctx.fillStyle = T.muted;
+          ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(lb, cx, cBoxY + 64);
+          ctx.fillStyle = idx === 3 ? T.accent : T.ink;
+          ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(data.cumMobile[idx] || "0", cx, cBoxY + 98);
+        });
+
+        drawRoundBox(ctx, intX, cBoxY, intW, 114, 16, T.rowAlt, T.border);
+        ctx.textAlign = "left";
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("인터넷 누적", intX + 20, cBoxY + 34);
+        iLabels.forEach((lb, idx) => {
+          const cx = intX + 12 + idx * iColW + iColW / 2;
+          ctx.textAlign = "center";
+          ctx.fillStyle = T.muted;
+          ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(lb, cx, cBoxY + 64);
+          ctx.fillStyle = T.ink;
+          ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(data.cumInternet[idx] || "0", cx, cBoxY + 98);
+        });
+        ctx.textAlign = "left";
+
+        if (data.partners.length > 0) {
+          const pY = cBoxY + 132;
+          ctx.fillStyle = T.muted;
+          ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText("제휴상품", PAD + 30, pY + 24);
+
+          const gap = 12;
+          const pCardW = (innerW - 60 - gap * (partnerCols - 1)) / partnerCols;
+          data.partners.forEach((p, idx) => {
+            const px = PAD + 30 + idx * (pCardW + gap);
+            drawRoundBox(ctx, px, pY + 38, pCardW, 88, 14, T.accentSoft, T.border);
+            ctx.textAlign = "center";
+            ctx.fillStyle = T.muted;
+            ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(p.name, px + pCardW / 2, pY + 68);
+            ctx.fillStyle = Number(p.val.replace(/,/g, "")) > 0 ? T.accent : T.ink;
+            ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(p.val, px + pCardW / 2, pY + 106);
+          });
+          ctx.textAlign = "left";
+        }
+
+        y += cumCardH + 24;
+
+        const compH = 110 + compRows * 56;
+        drawRoundBox(ctx, PAD, y, innerW, compH, 22, T.cardBg, T.border);
+        ctx.fillStyle = T.ink;
+        ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("타사가망고객", PAD + 30, y + 48);
+
+        const compTodaySum = data.competitors.reduce((acc, r) => acc + (Number(String(r.today).replace(/,/g, "")) || 0), 0);
+        const compCumSum = data.competitors.reduce((acc, r) => acc + (Number(String(r.cum).replace(/,/g, "")) || 0), 0);
+        ctx.textAlign = "right";
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(`합계: 당일 ${compTodaySum.toLocaleString("ko-KR")} / 누적 ${compCumSum.toLocaleString("ko-KR")}`, PAD + innerW - 30, y + 48);
+        ctx.textAlign = "left";
+
+        drawTable(ctx, PAD + 28, y + 68, innerW - 56, ["직원명", "당일", "누적"], data.competitors, T, false);
+        y += compH + 24;
+
+        const salesH = 130 + salesRows * 56;
+        drawRoundBox(ctx, PAD, y, innerW, salesH, 22, T.cardBg, T.border);
+        ctx.fillStyle = T.ink;
+        ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("맞춤제안매출", PAD + 30, y + 48);
+
+        const sumToday = data.sales.reduce((acc, r) => acc + (Number(String(r.today).replace(/,/g, "")) || 0), 0);
+        const sumCum = data.sales.reduce((acc, r) => acc + (Number(String(r.cum).replace(/,/g, "")) || 0), 0);
+        ctx.textAlign = "right";
+        ctx.fillStyle = T.accent;
+        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(`합계: 당일 ${sumToday.toLocaleString("ko-KR")} / 누적 ${sumCum.toLocaleString("ko-KR")}`, PAD + innerW - 30, y + 48);
+        ctx.textAlign = "left";
+
+        drawTable(ctx, PAD + 28, y + 68, innerW - 56, ["직원명", "당일", "누적"], data.sales, T, true);
+
+        return canvas.toDataURL("image/png");
+      }
+
+      function renderYuheeCanvas(data) {
+        const T = THEMES[currentTheme];
+        const W = 1080;
+        const PAD = 44;
+        const innerW = W - PAD * 2;
+        const secCount = Math.max(1, data.sections.length);
+        const secH = 316;
+        const H = 220 + secCount * (secH + 24) + 32;
+
+        const canvas = document.getElementById("reportCanvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = T.pageBg;
+        ctx.fillRect(0, 0, W, H);
+
+        drawRoundBox(ctx, PAD, 36, innerW, 148, 24, T.headerBg, currentTheme === "clean" ? T.border : null);
+        ctx.fillStyle = T.headerSub;
+        ctx.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText("CLOSING REPORT", PAD + 36, 86);
+
+        ctx.fillStyle = T.headerText;
+        ctx.font = "800 44px -apple-system, BlinkMacSystemFont, sans-serif";
+        const heading = data.dateStr ? `${data.dateStr} · ${data.title}` : data.title;
+        ctx.fillText(heading, PAD + 36, 144);
+
+        let y = 212;
+        const mobW = Math.round(innerW * 0.65);
+        const intW = innerW - mobW - 76;
+        const mLabels = ["신규", "MNP", "기변", "총량", "세컨"];
+        const iLabels = ["인터넷 청약", "인터넷 개통"];
+
+        data.sections.forEach((sec) => {
+          drawRoundBox(ctx, PAD, y, innerW, secH, 22, T.cardBg, T.border);
+          ctx.fillStyle = T.ink;
+          ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(sec.name, PAD + 30, y + 48);
+
+          const boxY = y + 70;
+          drawRoundBox(ctx, PAD + 28, boxY, mobW, 108, 16, T.rowAlt, T.border);
+          const mColW = (mobW - 24) / 5;
+          mLabels.forEach((lb, idx) => {
+            const cx = PAD + 40 + idx * mColW + mColW / 2;
+            ctx.textAlign = "center";
+            ctx.fillStyle = T.muted;
+            ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(lb, cx, boxY + 38);
+            ctx.fillStyle = idx === 3 ? T.accent : T.ink;
+            ctx.font = "800 32px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(sec.mobile[idx] || "0", cx, boxY + 84);
+          });
+
+          const intX = PAD + 28 + mobW + 20;
+          drawRoundBox(ctx, intX, boxY, intW, 108, 16, T.rowAlt, T.border);
+          const iColW = (intW - 16) / 2;
+          iLabels.forEach((lb, idx) => {
+            const cx = intX + 8 + idx * iColW + iColW / 2;
+            ctx.textAlign = "center";
+            ctx.fillStyle = T.muted;
+            ctx.font = "600 17px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(lb, cx, boxY + 38);
+            ctx.fillStyle = T.ink;
+            ctx.font = "800 32px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(idx === 0 ? sec.internet.sub : sec.internet.open, cx, boxY + 84);
+          });
+          ctx.textAlign = "left";
+
+          const pY = boxY + 124;
+          const pCols = Math.max(1, sec.partners.length);
+          const gap = 12;
+          const pW = (innerW - 56 - gap * (pCols - 1)) / pCols;
+          sec.partners.forEach((p, idx) => {
+            const px = PAD + 28 + idx * (pW + gap);
+            drawRoundBox(ctx, px, pY, pW, 92, 14, T.accentSoft, T.border);
+            ctx.textAlign = "center";
+            ctx.fillStyle = T.muted;
+            ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(p.name, px + pW / 2, pY + 34);
+            ctx.fillStyle = Number(String(p.val).replace(/,/g, "")) > 0 ? T.accent : T.ink;
+            ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.fillText(p.val, px + pW / 2, pY + 74);
+          });
+          ctx.textAlign = "left";
+
+          y += secH + 24;
+        });
+
+        return canvas.toDataURL("image/png");
+      }
+
+      function drawTable(ctx, x, y, w, headers, rows, T, highlightPositive) {
+        const colW = [w * 0.4, w * 0.3, w * 0.3];
+        drawRoundBox(ctx, x, y, w, 44, 10, T.rowAlt, null);
+        ctx.fillStyle = T.muted;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, sans-serif";
+
+        headers.forEach((h, i) => {
+          const cx = i === 0 ? x + 22 : x + colW[0] + (i === 1 ? colW[1] / 2 : colW[1] + colW[2] / 2);
+          ctx.textAlign = i === 0 ? "left" : "center";
+          ctx.fillText(h, cx, y + 29);
+        });
+
+        rows.forEach((r, rIdx) => {
+          const ry = y + 46 + rIdx * 54;
+          if (rIdx % 2 === 1) {
+            ctx.fillStyle = T.rowAlt;
+            ctx.fillRect(x, ry, w, 52);
+          }
+          ctx.textAlign = "left";
+          ctx.fillStyle = T.ink;
+          ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(r.name, x + 22, ry + 34);
+
+          const tNum = Number(String(r.today).replace(/,/g, "")) || 0;
+          const cNum = Number(String(r.cum).replace(/,/g, "")) || 0;
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = tNum > 0 ? T.accent : T.muted;
+          ctx.font = tNum > 0 ? "800 23px -apple-system, BlinkMacSystemFont, sans-serif" : "600 22px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(r.today, x + colW[0] + colW[1] / 2, ry + 34);
+
+          ctx.fillStyle = highlightPositive && cNum > 0 ? T.ink : (cNum > 0 ? T.ink : T.muted);
+          ctx.font = cNum > 0 ? "800 23px -apple-system, BlinkMacSystemFont, sans-serif" : "600 22px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.fillText(r.cum, x + colW[0] + colW[1] + colW[2] / 2, ry + 34);
+        });
+        ctx.textAlign = "left";
+      }
+
+      let lastResult = null;
+
+      function update() {
+        const raw = document.getElementById("rawInput").value;
+        try { localStorage.setItem(LS_TEXT_KEY, raw); } catch (_) {}
+        const fmt = detectFormat(raw);
+        document.getElementById("parseBadge").textContent = fmt === "yuhee" ? "마감보고 양식" : "지점 보고 양식";
+
+        const parsed = fmt === "yuhee" ? parseYuhee(raw) : parseGawon(raw);
+        const dataUrl = fmt === "yuhee" ? renderYuheeCanvas(parsed) : renderGawonCanvas(parsed);
+        document.getElementById("previewImg").src = dataUrl;
+        lastResult = { dataUrl, data: parsed };
+      }
+
+      document.getElementById("rawInput").addEventListener("input", update);
+
+      document.getElementById("clearBtn").addEventListener("click", () => {
+        document.getElementById("rawInput").value = "";
+        update();
+      });
+
+      document.getElementById("sampleGawonBtn").addEventListener("click", () => {
+        document.getElementById("rawInput").value = SAMPLE_GAWON;
+        update();
+        showToast("지점 예시를 불러왔어요.");
+      });
+
+      document.getElementById("sampleYuheeBtn").addEventListener("click", () => {
+        document.getElementById("rawInput").value = SAMPLE_YUHEE;
+        update();
+        showToast("마감 예시를 불러왔어요.");
+      });
+
+      document.querySelectorAll(".theme-btn").forEach((btn) => {
+        if (btn.dataset.theme === currentTheme) btn.classList.add("active");
+        else btn.classList.remove("active");
+
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".theme-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentTheme = btn.dataset.theme;
+          try { localStorage.setItem(LS_THEME_KEY, currentTheme); } catch (_) {}
+          update();
+        });
+      });
+
+      document.getElementById("downloadBtn").addEventListener("click", () => {
+        if (!lastResult) return;
+        const a = document.createElement("a");
+        a.href = lastResult.dataUrl;
+        const base = lastResult.data.dateStr ? `${lastResult.data.dateStr}_${lastResult.data.title}` : lastResult.data.title;
+        const cleanName = (base || "업무보고").replace(/[^\w가-힣]+/g, "_");
+        a.download = `${cleanName}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast("리포트 이미지를 만들었어요!");
+      });
+
+      const saved = localStorage.getItem(LS_TEXT_KEY);
+      document.getElementById("rawInput").value = saved && saved.trim() ? saved : SAMPLE_GAWON;
+      update();
+    })();
+  </script>
+</body>
+</html>
