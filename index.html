@@ -361,12 +361,28 @@ VAS: 38
         setTimeout(() => t.classList.remove("show"), 1800);
       }
 
+      function toNum(v) {
+        const cleaned = String(v || "0").replace(/[^0-9.-]/g, "");
+        return Number(cleaned) || 0;
+      }
+
+      function stripBullet(s) {
+        return s.replace(/^[■●◆▶▪▫□★☆•\-*\s]+/, "").trim();
+      }
+
+      function stripWrap(s) {
+        return s.replace(/^[<\[\(]\s*|\s*[>\]\)]$/g, "").trim();
+      }
+
       function parseNums(line) {
-        return line.split("/").map((s) => s.trim()).filter(Boolean);
+        return line.split(/[\/|]/).map((s) => s.trim()).filter(Boolean);
       }
 
       function detectFormat(text) {
-        if (/마감예상|세컨|\<\s*[^\>]*마감보고\s*\>/.test(text) || /:\s*\d+/.test(text)) {
+        if (/타사.*가망|맞춤.*매출|직원명/.test(text)) {
+          return "gawon";
+        }
+        if (/마감예상|세컨|마감보고/.test(text) || /인터넷\s*(청약|개통)\s*:/.test(text)) {
           return "yuhee";
         }
         return "gawon";
@@ -388,12 +404,13 @@ VAS: 38
           sales: []
         };
 
-        const titleMatch = data.title.match(/^(\d{1,2}월\s*\d{1,2}일)\s*(.*)$/);
+        const firstLine = stripWrap(stripBullet(data.title));
+        const titleMatch = firstLine.match(/^(\d{1,2}월\s*\d{1,2}일)\s*(.*)$/);
         if (titleMatch) {
           data.dateStr = titleMatch[1];
           data.branch = titleMatch[2] || "지점";
         } else {
-          data.branch = data.title;
+          data.branch = firstLine;
         }
 
         let section = "";
@@ -402,14 +419,21 @@ VAS: 38
 
         for (let i = 1; i < lines.length; i++) {
           const l = lines[i];
-          if (l.startsWith("■")) {
-            section = l.replace("■", "").trim();
+          const noBullet = stripBullet(l);
+          const hasBullet = /^[■●◆▶▪▫□★☆•\-*]/.test(l);
+
+          if (
+            hasBullet ||
+            /^(당일\s*실적|누적\s*실적|타사.*가망.*|맞춤.*매출.*)$/.test(noBullet)
+          ) {
+            section = noBullet;
             sub = "";
             expectValues = "";
             continue;
           }
-          if (l.startsWith("<") && l.endsWith(">")) {
-            sub = l.slice(1, -1).trim();
+
+          if (/^[<\[\(].*[>\]\)]$/.test(l) || /^(모바일|인터넷|제휴상품?)$/.test(noBullet)) {
+            sub = stripWrap(noBullet);
             expectValues = "";
             continue;
           }
@@ -417,13 +441,13 @@ VAS: 38
           if (section.includes("당일")) {
             if (sub.includes("모바일")) {
               if (l.includes("신규") || l.includes("총량")) { expectValues = "tm"; continue; }
-              if (expectValues === "tm" || l.includes("/")) {
+              if (expectValues === "tm" || /[\/|]/.test(l)) {
                 data.todayMobile = parseNums(l);
                 expectValues = "";
               }
             } else if (sub.includes("인터넷")) {
-              if (l.includes("청약")) { expectValues = "ti"; continue; }
-              if (expectValues === "ti" || l.includes("/")) {
+              if (l.includes("청약") && !/\d/.test(l)) { expectValues = "ti"; continue; }
+              if (expectValues === "ti" || /[\/|]/.test(l)) {
                 data.todayInternet = parseNums(l);
                 expectValues = "";
               }
@@ -431,27 +455,27 @@ VAS: 38
           } else if (section.includes("누적")) {
             if (sub.includes("모바일")) {
               if (l.includes("신규") || l.includes("마감")) { expectValues = "cm"; continue; }
-              if (expectValues === "cm" || l.includes("/")) {
+              if (expectValues === "cm" || /[\/|]/.test(l)) {
                 data.cumMobile = parseNums(l);
                 expectValues = "";
               }
             } else if (sub.includes("인터넷")) {
-              if (l.includes("청약")) { expectValues = "ci"; continue; }
-              if (expectValues === "ci" || l.includes("/")) {
+              if (l.includes("청약") && !/\d/.test(l)) { expectValues = "ci"; continue; }
+              if (expectValues === "ci" || /[\/|]/.test(l)) {
                 data.cumInternet = parseNums(l);
                 expectValues = "";
               }
             } else if (sub.includes("제휴")) {
-              const pm = l.match(/^(.+?)\s+(\d[\d,]*)$/);
+              const pm = noBullet.match(/^(.+?)\s*[:：]?\s*(\d[\d,]*)(?:\s*[건원명개%])?$/);
               if (pm) data.partners.push({ name: pm[1].trim(), val: pm[2].trim() });
             }
           } else if (section.includes("타사") || section.includes("가망")) {
-            if (l.includes("직원명")) continue;
-            const parts = parseNums(l);
+            if (l.includes("직원명") || (l.includes("당일") && l.includes("누적"))) continue;
+            const parts = parseNums(noBullet);
             if (parts.length >= 3) data.competitors.push({ name: parts[0], today: parts[1], cum: parts[2] });
           } else if (section.includes("맞춤") || section.includes("매출")) {
-            if (l.includes("직원명")) continue;
-            const parts = parseNums(l);
+            if (l.includes("직원명") || (l.includes("당일") && l.includes("누적"))) continue;
+            const parts = parseNums(noBullet);
             if (parts.length >= 3) data.sales.push({ name: parts[0], today: parts[1], cum: parts[2] });
           }
         }
@@ -471,17 +495,18 @@ VAS: 38
 
         for (let i = 0; i < lines.length; i++) {
           const l = lines[i];
-          if (i === 0 && l.startsWith("<") && l.endsWith(">")) {
-            data.title = l.slice(1, -1).trim();
+          const noBullet = stripBullet(l);
+          if (i === 0 && (/^[<\[\(].*[>\]\)]$/.test(l) || l.includes("마감보고"))) {
+            data.title = stripWrap(noBullet);
             continue;
           }
-          if (!cur && /^\d{1,2}월\s*\d{1,2}일/.test(l)) {
-            data.dateStr = l;
+          if (!cur && /^\d{1,2}월\s*\d{1,2}일/.test(noBullet)) {
+            data.dateStr = noBullet;
             continue;
           }
-          if (l.startsWith("■")) {
+          if (/^[■●◆▶▪▫□★☆•\-*]/.test(l) || /^(당일\s*실적|누적\s*실적|마감\s*예상)$/.test(noBullet)) {
             cur = {
-              name: l.replace("■", "").trim(),
+              name: noBullet,
               mobile: ["0", "0", "0", "0", "0"],
               internet: { sub: "0", open: "0" },
               partners: []
@@ -493,7 +518,7 @@ VAS: 38
 
           if (l.includes("신규") && l.includes("총량")) continue;
 
-          const mobMatch = l.match(/^(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*\/\s*(\d[\d,]*)(?:\s*\(\s*(\d[\d,]*)\s*\))?/);
+          const mobMatch = noBullet.match(/^(\d[\d,]*)\s*[\/|]\s*(\d[\d,]*)\s*[\/|]\s*(\d[\d,]*)\s*[\/|]\s*(\d[\d,]*)(?:\s*\(\s*(\d[\d,]*)\s*\))?/);
           if (mobMatch) {
             cur.mobile = [
               mobMatch[1],
@@ -505,7 +530,7 @@ VAS: 38
             continue;
           }
 
-          const kv = l.match(/^(.+?)\s*:\s*(.+)$/);
+          const kv = noBullet.match(/^(.+?)\s*[:：]\s*(.+)$/) || noBullet.match(/^([가-힣A-Za-z0-9]+)\s+(\d[\d,]*.*)$/);
           if (kv) {
             const k = kv[1].trim();
             const v = kv[2].trim();
@@ -665,7 +690,7 @@ VAS: 38
             ctx.fillStyle = T.muted;
             ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
             ctx.fillText(p.name, px + pCardW / 2, pY + 68);
-            ctx.fillStyle = Number(p.val.replace(/,/g, "")) > 0 ? T.accent : T.ink;
+            ctx.fillStyle = toNum(p.val) > 0 ? T.accent : T.ink;
             ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
             ctx.fillText(p.val, px + pCardW / 2, pY + 106);
           });
@@ -680,8 +705,8 @@ VAS: 38
         ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
         ctx.fillText("타사가망고객", PAD + 30, y + 48);
 
-        const compTodaySum = data.competitors.reduce((acc, r) => acc + (Number(String(r.today).replace(/,/g, "")) || 0), 0);
-        const compCumSum = data.competitors.reduce((acc, r) => acc + (Number(String(r.cum).replace(/,/g, "")) || 0), 0);
+        const compTodaySum = data.competitors.reduce((acc, r) => acc + toNum(r.today), 0);
+        const compCumSum = data.competitors.reduce((acc, r) => acc + toNum(r.cum), 0);
         ctx.textAlign = "right";
         ctx.fillStyle = T.accent;
         ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
@@ -697,8 +722,8 @@ VAS: 38
         ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
         ctx.fillText("맞춤제안매출", PAD + 30, y + 48);
 
-        const sumToday = data.sales.reduce((acc, r) => acc + (Number(String(r.today).replace(/,/g, "")) || 0), 0);
-        const sumCum = data.sales.reduce((acc, r) => acc + (Number(String(r.cum).replace(/,/g, "")) || 0), 0);
+        const sumToday = data.sales.reduce((acc, r) => acc + toNum(r.today), 0);
+        const sumCum = data.sales.reduce((acc, r) => acc + toNum(r.cum), 0);
         ctx.textAlign = "right";
         ctx.fillStyle = T.accent;
         ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
@@ -789,7 +814,7 @@ VAS: 38
             ctx.fillStyle = T.muted;
             ctx.font = "700 18px -apple-system, BlinkMacSystemFont, sans-serif";
             ctx.fillText(p.name, px + pW / 2, pY + 34);
-            ctx.fillStyle = Number(String(p.val).replace(/,/g, "")) > 0 ? T.accent : T.ink;
+            ctx.fillStyle = toNum(p.val) > 0 ? T.accent : T.ink;
             ctx.font = "800 28px -apple-system, BlinkMacSystemFont, sans-serif";
             ctx.fillText(p.val, px + pW / 2, pY + 74);
           });
@@ -824,8 +849,8 @@ VAS: 38
           ctx.font = "700 22px -apple-system, BlinkMacSystemFont, sans-serif";
           ctx.fillText(r.name, x + 22, ry + 34);
 
-          const tNum = Number(String(r.today).replace(/,/g, "")) || 0;
-          const cNum = Number(String(r.cum).replace(/,/g, "")) || 0;
+          const tNum = toNum(r.today);
+          const cNum = toNum(r.cum);
 
           ctx.textAlign = "center";
           ctx.fillStyle = tNum > 0 ? T.accent : T.muted;
