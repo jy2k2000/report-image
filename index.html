@@ -910,17 +910,44 @@ VAS: 38
         });
       });
 
-      document.getElementById("downloadBtn").addEventListener("click", () => {
+      document.getElementById("downloadBtn").addEventListener("click", async () => {
         if (!lastResult) return;
-        const a = document.createElement("a");
-        a.href = lastResult.dataUrl;
         const base = lastResult.data.dateStr ? `${lastResult.data.dateStr}_${lastResult.data.title}` : lastResult.data.title;
         const cleanName = (base || "업무보고").replace(/[^\w가-힣]+/g, "_");
-        a.download = `${cleanName}.png`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        showToast("리포트 이미지를 만들었어요!");
+        const filename = `${cleanName}.png`;
+
+        try {
+          const canvas = document.getElementById("reportCanvas");
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          if (blob) {
+            const file = new File([blob], filename, { type: "image/png" });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              try {
+                await navigator.share({ files: [file], title: cleanName });
+                showToast("공유/저장 창을 열었어요!");
+                return;
+              } catch (err) {
+                if (err && err.name === "AbortError") return;
+              }
+            }
+
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+            if (!isMobile) {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = filename;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              showToast("이미지를 다운로드했어요!");
+              return;
+            }
+          }
+        } catch (_) {}
+
+        showToast("위 미리보기 이미지를 길게 눌러 사진에 저장해 주세요!");
       });
 
       const saved = localStorage.getItem(LS_TEXT_KEY);
